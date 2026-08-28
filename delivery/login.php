@@ -1,6 +1,27 @@
 <?php
 $pageTitle = 'Login';
-include __DIR__ . '/includes/header.php';
+require '../config/database.php';
+require '../config/auth.php';
+startSession();
+if (isDeliveryBoyLoggedIn()) { header('Location: dashboard.php'); exit; }
+$error = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!verifyCSRFToken($_POST['csrf_token'] ?? '')) {
+        $error = 'Security verification failed. Please try again.';
+    } else {
+        $stmt = $pdo->prepare('SELECT id, password, status FROM delivery_boys WHERE phone = ? OR email = ? LIMIT 1');
+        $identifier = trim((string) ($_POST['identifier'] ?? ''));
+        $stmt->execute([$identifier, $identifier]);
+        $deliveryBoy = $stmt->fetch();
+        if ($deliveryBoy && $deliveryBoy['status'] === 'active' && password_verify((string) ($_POST['password'] ?? ''), $deliveryBoy['password'])) {
+            loginDeliveryBoy($deliveryBoy['id']);
+            header('Location: dashboard.php');
+            exit;
+        }
+        $error = 'Invalid phone/email or password.';
+    }
+}
+require __DIR__ . '/includes/header.php';
 ?>
 
 <div class="delivery-login-shell">
@@ -27,15 +48,17 @@ include __DIR__ . '/includes/header.php';
             <h1>Welcome back</h1>
             <p>Sign in to continue your shift.</p>
 
-            <form action="dashboard.php" method="get">
+            <?php if ($error): ?><div class="alert alert-danger"><?php echo htmlspecialchars($error); ?></div><?php endif; ?>
+            <form action="login.php" method="post">
+                <?php echo csrfTokenInput(); ?>
                 <div class="mb-3">
                     <label for="deliveryPhone" class="form-label fw-semibold">Phone number</label>
-                    <input type="tel" class="form-control" id="deliveryPhone" value="+91 98765 43210" placeholder="Enter your mobile number">
+                    <input type="tel" class="form-control" id="deliveryPhone" name="identifier" placeholder="Enter your mobile number">
                 </div>
 
                 <div class="mb-3 password-row">
                     <label for="deliveryPassword" class="form-label fw-semibold">Password</label>
-                    <input type="password" class="form-control" id="deliveryPassword" value="password123" placeholder="Enter your password">
+                    <input type="password" class="form-control" id="deliveryPassword" name="password" placeholder="Enter your password">
                     <button type="button" class="btn-show-pass" aria-label="Show password">
                         <i class="bi bi-eye-slash"></i>
                     </button>

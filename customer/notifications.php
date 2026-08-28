@@ -1,42 +1,5 @@
 <?php
-$pageTitle = 'Notifications | QuickCart';
-require '../config/database.php';
-require 'includes/header.php';
+$pageTitle='Notifications | QuickCart'; require '../config/database.php'; require '../config/customer.php'; $userId=requireCustomerPage();if($_SERVER['REQUEST_METHOD']==='POST'&&verifyCSRFToken($_POST['csrf_token']??'')){if(($_POST['action']??'')==='all')$pdo->prepare('UPDATE notifications SET is_read=1 WHERE user_id=?')->execute([$userId]);elseif(($_POST['action']??'')==='one')$pdo->prepare('UPDATE notifications SET is_read=1 WHERE id=? AND user_id=?')->execute([(int)$_POST['id'],$userId]);header('Location: notifications.php');exit;}$stmt=$pdo->prepare('SELECT * FROM notifications WHERE user_id=? ORDER BY created_at DESC');$stmt->execute([$userId]);$notifications=$stmt->fetchAll();require 'includes/header.php';
 ?>
-
-<div class="container py-4">
-    <div class="page-hero">
-        <div class="breadcrumb">Profile / Notifications</div>
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
-            <div>
-                <h1 class="section-title mb-1">Notifications</h1>
-                <div class="section-subtitle mb-0">Stay updated with your orders and offers</div>
-            </div>
-            <button class="btn btn-outline-success" type="button">Mark all as read</button>
-        </div>
-    </div>
-
-    <div class="row g-3">
-        <?php foreach ($notifications as $notification): ?>
-            <div class="col-12">
-                <div class="notification-card">
-                    <div class="notif-icon"><i class="bi bi-<?php echo strtolower($notification['type']) === 'orders' ? 'bag' : (strtolower($notification['type']) === 'offers' ? 'gift' : (strtolower($notification['type']) === 'payments' ? 'wallet2' : 'bell')); ?>"></i></div>
-                    <div class="flex-grow-1">
-                        <div class="d-flex justify-content-between align-items-start gap-3">
-                            <div>
-                                <div class="fw-bold"><?php echo $notification['title']; ?></div>
-                                <div class="text-muted small mt-1"><?php echo $notification['message']; ?></div>
-                            </div>
-                            <?php if ($notification['unread']): ?>
-                                <span class="unread-mark"></span>
-                            <?php endif; ?>
-                        </div>
-                        <div class="small text-muted mt-2"><?php echo $notification['type']; ?> • <?php echo $notification['time']; ?></div>
-                    </div>
-                </div>
-            </div>
-        <?php endforeach; ?>
-    </div>
-</div>
-
+<div class="container py-4"><div class="page-hero"><div class="breadcrumb">Profile / Notifications</div><div class="d-flex justify-content-between align-items-center"><div><h1 class="section-title mb-1">Notifications</h1><div class="section-subtitle">Stay updated with your orders and offers</div></div><form method="post"><input type="hidden" name="action" value="all"><?php echo csrfTokenInput();?><button class="btn btn-outline-success">Mark all as read</button></form></div></div><div class="row g-3"><?php foreach($notifications as $notification):?><div class="col-12"><div class="notification-card <?php echo !$notification['is_read']?'border-success':'';?>"><div class="notif-icon"><i class="bi bi-bell"></i></div><div class="flex-grow-1"><div class="fw-bold"><?php echo htmlspecialchars($notification['title']);?></div><div class="text-muted small mt-1"><?php echo htmlspecialchars($notification['message']);?></div><div class="small text-muted mt-2"><?php echo htmlspecialchars($notification['created_at']);?></div><?php if(!$notification['is_read']):?><form method="post" class="mt-2"><input type="hidden" name="action" value="one"><input type="hidden" name="id" value="<?php echo (int)$notification['id'];?>"><?php echo csrfTokenInput();?><button class="btn btn-sm btn-light">Mark as read</button></form><?php endif;?></div></div></div><?php endforeach;?></div><?php if(!$notifications):?><div class="alert alert-info">No notifications yet.</div><?php endif;?></div>
 <?php require 'includes/footer.php'; ?>

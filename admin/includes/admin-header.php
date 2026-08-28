@@ -1,4 +1,24 @@
 <?php
+require_once __DIR__ . '/../../config/auth.php';
+startSession();
+if (basename($_SERVER['PHP_SELF'] ?? '') !== 'login.php') {
+    requireAdminLogin();
+}
+
+$adminUser = null;
+$adminNotifCount = 0;
+if (isAdminLoggedIn()) {
+    if (isset($pdo)) {
+        $stmt = $pdo->prepare("SELECT * FROM admins WHERE id = ? LIMIT 1");
+        $stmt->execute([$_SESSION['admin_id']]);
+        $adminUser = $stmt->fetch();
+        
+        $stmtNotif = $pdo->prepare("SELECT COUNT(*) FROM notifications WHERE (admin_id = ? OR (admin_id IS NULL AND user_id IS NULL AND delivery_boy_id IS NULL)) AND is_read = 0");
+        $stmtNotif->execute([$_SESSION['admin_id']]);
+        $adminNotifCount = $stmtNotif->fetchColumn();
+    }
+}
+
 $currentPage = basename($_SERVER['PHP_SELF'] ?? 'dashboard.php');
 $adminNav = [
     ['label' => 'Dashboard', 'link' => 'dashboard.php', 'icon' => 'bi-grid-1x2-fill'],
@@ -23,7 +43,7 @@ $adminNav = [
     ['label' => 'Product Report', 'link' => 'product-report.php', 'icon' => 'bi-box2-heart'],
     ['label' => 'Admin Profile', 'link' => 'profile.php', 'icon' => 'bi-person-circle'],
     ['label' => 'Settings', 'link' => 'settings.php', 'icon' => 'bi-gear-fill'],
-    ['label' => 'Logout', 'link' => 'login.php', 'icon' => 'bi-box-arrow-left'],
+    ['label' => 'Logout', 'link' => '../logout.php', 'icon' => 'bi-box-arrow-left'],
 ];
 ?>
 <!DOCTYPE html>
@@ -79,19 +99,21 @@ $adminNav = [
                                 <i class="bi bi-search"></i>
                             </button>
                         </div>
-                        <button class="btn btn-admin-outline position-relative" type="button">
+                        <a href="notifications.php" class="btn btn-admin-outline position-relative">
                             <i class="bi bi-bell"></i>
-                            <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">7</span>
-                        </button>
+                            <?php if ($adminNotifCount > 0): ?>
+                                <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger"><?php echo $adminNotifCount; ?></span>
+                            <?php endif; ?>
+                        </a>
                         <div class="dropdown">
                             <button class="btn btn-admin-outline dropdown-toggle d-flex align-items-center gap-2" type="button" data-bs-toggle="dropdown">
-                                <img src="https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=200&q=80" alt="Admin avatar" class="avatar-sm">
-                                <span>Admin</span>
+                                <img src="<?php echo !empty($adminUser['profile_image']) ? '../assets/uploads/profiles/' . htmlspecialchars($adminUser['profile_image']) : 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=200&q=80'; ?>" alt="Admin avatar" class="avatar-sm">
+                                <span><?php echo htmlspecialchars($adminUser['name'] ?? 'Admin'); ?></span>
                             </button>
                             <ul class="dropdown-menu dropdown-menu-end">
                                 <li><a class="dropdown-item" href="profile.php">My Profile</a></li>
                                 <li><a class="dropdown-item" href="settings.php">Settings</a></li>
-                                <li><a class="dropdown-item" href="login.php">Logout</a></li>
+                                <li><a class="dropdown-item" href="../logout.php">Logout</a></li>
                             </ul>
                         </div>
                     </div>

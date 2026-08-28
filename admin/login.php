@@ -1,5 +1,26 @@
-<?php $pageTitle = 'Admin Login'; ?>
-<?php include '../config/database.php'; ?>
+<?php
+$pageTitle = 'Admin Login';
+require '../config/database.php';
+require '../config/auth.php';
+startSession();
+if (isAdminLoggedIn()) { header('Location: dashboard.php'); exit; }
+$error = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!verifyCSRFToken($_POST['csrf_token'] ?? '')) {
+        $error = 'Security verification failed. Please try again.';
+    } else {
+        $stmt = $pdo->prepare('SELECT id, password, role, status FROM admins WHERE email = ? LIMIT 1');
+        $stmt->execute([trim((string) ($_POST['email'] ?? ''))]);
+        $admin = $stmt->fetch();
+        if ($admin && $admin['status'] === 'active' && password_verify((string) ($_POST['password'] ?? ''), $admin['password'])) {
+            loginAdmin($admin['id'], $admin['role']);
+            header('Location: dashboard.php');
+            exit;
+        }
+        $error = 'Invalid email or password. Please try again.';
+    }
+}
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -90,16 +111,15 @@
             <h1 class="login-heading">Welcome back</h1>
             <p class="login-subtext">Sign in to manage your store, orders, customers, and inventory.</p>
 
-            <div class="error-box show" id="loginError">
-                Invalid email or password. Please try again.
-            </div>
+            <?php if ($error): ?><div class="error-box show" id="loginError"><?php echo htmlspecialchars($error); ?></div><?php endif; ?>
 
-            <form action="dashboard.php" method="get" novalidate>
+            <form action="login.php" method="post" novalidate>
+                <?php echo csrfTokenInput(); ?>
                 <div class="mb-3">
                     <label class="form-label" for="adminEmail">Email address</label>
                     <div class="input-group">
                         <span class="input-group-text"><i class="bi bi-envelope"></i></span>
-                        <input type="email" class="form-control" id="adminEmail" placeholder="admin@quickcart.com" required>
+                        <input type="email" class="form-control" id="adminEmail" name="email" placeholder="admin@quickcart.com" required>
                     </div>
                 </div>
 
@@ -107,7 +127,7 @@
                     <label class="form-label" for="adminPassword">Password</label>
                     <div class="input-group">
                         <span class="input-group-text"><i class="bi bi-lock"></i></span>
-                        <input type="password" class="form-control" id="adminPassword" placeholder="Enter password" required>
+                        <input type="password" class="form-control" id="adminPassword" name="password" placeholder="Enter password" required>
                         <button type="button" class="btn btn-outline-secondary" data-password-toggle>
                             <i class="bi bi-eye-slash"></i>
                         </button>

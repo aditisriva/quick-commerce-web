@@ -1,50 +1,10 @@
 <?php
 $pageTitle = 'Wishlist | QuickCart';
 require '../config/database.php';
+require '../config/customer.php';
+$userId = requireCustomerPage();
+$stmt = $pdo->prepare("SELECT w.product_id, p.name, p.brand, p.image, p.mrp, p.selling_price, p.discount, p.stock FROM wishlist w JOIN products p ON p.id = w.product_id WHERE w.user_id = ? AND p.status = 'active' ORDER BY w.created_at DESC"); $stmt->execute([$userId]); $items = $stmt->fetchAll();
 require 'includes/header.php';
 ?>
-
-<div class="container py-4">
-    <div class="page-hero">
-        <div class="breadcrumb">Profile / Wishlist</div>
-        <h1 class="section-title mb-1">My wishlist</h1>
-        <div class="section-subtitle mb-0">Your saved grocery favourites</div>
-    </div>
-
-    <div class="row g-4">
-        <?php foreach (array_slice($products, 0, 4) as $product): ?>
-            <div class="col-xl-3 col-md-6">
-                <div class="product-card">
-                    <div class="product-image-wrap">
-                        <button class="wishlist-btn" type="button" aria-label="Remove wishlist"><i class="bi bi-heart-fill"></i></button>
-                        <img src="<?php echo $product['image']; ?>" alt="<?php echo $product['name']; ?>">
-                    </div>
-                    <div class="product-card-body">
-                        <div class="meta-row">
-                            <span><?php echo $product['brand']; ?></span>
-                            <span class="rating-badge"><i class="bi bi-star-fill"></i> <?php echo $product['rating']; ?></span>
-                        </div>
-                        <h5><?php echo $product['name']; ?></h5>
-                        <div class="meta-row mt-2"><span><?php echo $product['quantity']; ?></span><span>Saved</span></div>
-                        <div class="price-row">
-                            <span class="mrp">₹<?php echo $product['mrp']; ?></span>
-                            <span class="price">₹<?php echo $product['price']; ?></span>
-                            <span class="discount-pill"><?php echo $product['discount']; ?>% off</span>
-                        </div>
-                        <div class="card-actions">
-                            <button class="btn btn-success" type="button" data-add-cart>Add to Cart</button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        <?php endforeach; ?>
-    </div>
-
-    <div class="empty-state mt-4" style="display:none;">
-        <i class="bi bi-heart"></i>
-        <h4 class="mt-3">Your wishlist is empty</h4>
-        <p class="text-muted mb-0">Save products you love and revisit them anytime.</p>
-    </div>
-</div>
-
+<div class="container py-4"><div class="page-hero"><div class="breadcrumb">Profile / Wishlist</div><h1 class="section-title mb-1">My wishlist</h1><div class="section-subtitle mb-0">Your saved grocery favourites</div></div><div class="row g-4"><?php foreach ($items as $item): ?><div class="col-xl-3 col-md-6"><div class="product-card"><div class="product-image-wrap"><button class="wishlist-btn" type="button" data-product-id="<?php echo (int) $item['product_id']; ?>"><i class="bi bi-heart-fill"></i></button><img src="<?php echo htmlspecialchars($item['image'] ?: 'https://via.placeholder.com/300'); ?>" alt="<?php echo htmlspecialchars($item['name']); ?>"></div><div class="product-card-body"><div class="meta-row"><span><?php echo htmlspecialchars($item['brand'] ?? ''); ?></span></div><h5><?php echo htmlspecialchars($item['name']); ?></h5><div class="price-row"><span class="mrp">₹<?php echo number_format($item['mrp'],2); ?></span><span class="price">₹<?php echo number_format($item['selling_price'],2); ?></span><span class="discount-pill"><?php echo (int) $item['discount']; ?>% off</span></div><?php if ((int) $item['stock'] > 0): ?><button class="btn btn-success w-100" type="button" data-add-cart="<?php echo (int) $item['product_id']; ?>">Move to cart</button><?php else: ?><button class="btn btn-secondary w-100" disabled>Out of stock</button><?php endif; ?></div></div></div><?php endforeach; ?></div><?php if (!$items): ?><div class="empty-state mt-4"><i class="bi bi-heart"></i><h4 class="mt-3">Your wishlist is empty</h4><p class="text-muted mb-0">Save products you love and revisit them anytime.</p></div><?php endif; ?></div>
 <?php require 'includes/footer.php'; ?>

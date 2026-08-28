@@ -1,77 +1,30 @@
 <?php
 $pageTitle = 'Addresses | QuickCart';
 require '../config/database.php';
+require '../config/customer.php';
+$userId = requireCustomerPage();
+$errors = [];
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!verifyCSRFToken($_POST['csrf_token'] ?? '')) $errors[] = 'Invalid security token.';
+    $action = $_POST['action'] ?? '';
+    $addressId = (int) ($_POST['address_id'] ?? 0);
+    if ($action === 'delete') {
+        if (!$errors) $pdo->prepare('DELETE FROM addresses WHERE id = ? AND user_id = ?')->execute([$addressId, $userId]);
+    } elseif ($action === 'default') {
+        if (!$errors) { $pdo->beginTransaction(); $pdo->prepare('UPDATE addresses SET is_default = 0 WHERE user_id = ?')->execute([$userId]); $pdo->prepare('UPDATE addresses SET is_default = 1 WHERE id = ? AND user_id = ?')->execute([$addressId, $userId]); $pdo->commit(); }
+    } elseif ($action === 'save') {
+        foreach (['full_name','phone','house','street','area','city','state','pincode'] as $field) if (trim((string) ($_POST[$field] ?? '')) === '') $errors[] = ucfirst($field) . ' is required.';
+        if (!validatePhone($_POST['phone'] ?? '')) $errors[] = 'Enter a valid phone number.';
+        if (!preg_match('/^[0-9]{5,10}$/', (string) ($_POST['pincode'] ?? ''))) $errors[] = 'Enter a valid pincode.';
+        if (!$errors) { $values = [trim($_POST['full_name']), preg_replace('/\D/', '', $_POST['phone']), trim($_POST['house']), trim($_POST['street']), trim($_POST['area']), trim($_POST['city']), trim($_POST['state']), trim($_POST['pincode']), trim($_POST['landmark'] ?? ''), $_POST['address_type'] ?? 'home', !empty($_POST['is_default']) ? 1 : 0]; $pdo->beginTransaction(); if ($values[10]) $pdo->prepare('UPDATE addresses SET is_default = 0 WHERE user_id = ?')->execute([$userId]); if ($addressId) { $values[] = $addressId; $values[] = $userId; $pdo->prepare('UPDATE addresses SET full_name=?, phone=?, house=?, street=?, area=?, city=?, state=?, pincode=?, landmark=?, address_type=?, is_default=? WHERE id=? AND user_id=?')->execute($values); } else { array_unshift($values, $userId); $pdo->prepare('INSERT INTO addresses (user_id, full_name, phone, house, street, area, city, state, pincode, landmark, address_type, is_default) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute($values); } $pdo->commit(); }
+    }
+    if (!$errors) { header('Location: addresses.php'); exit; }
+}
+$edit = null; if (isset($_GET['edit'])) { $stmt = $pdo->prepare('SELECT * FROM addresses WHERE id = ? AND user_id = ?'); $stmt->execute([(int) $_GET['edit'], $userId]); $edit = $stmt->fetch() ?: null; }
+$stmt = $pdo->prepare('SELECT * FROM addresses WHERE user_id = ? ORDER BY is_default DESC, created_at DESC'); $stmt->execute([$userId]); $addresses = $stmt->fetchAll();
 require 'includes/header.php';
 ?>
-
-<div class="container py-4">
-    <div class="page-hero">
-        <div class="breadcrumb">Profile / Saved Addresses</div>
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
-            <div>
-                <h1 class="section-title mb-1">Saved addresses</h1>
-                <div class="section-subtitle mb-0">Manage delivery locations for your orders</div>
-            </div>
-            <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#addAddressModal">Add New Address</button>
-        </div>
-    </div>
-
-    <div class="row g-4">
-        <?php foreach ($addresses as $address): ?>
-            <div class="col-lg-4 col-md-6">
-                <div class="address-card">
-                    <div class="d-flex justify-content-between align-items-center mb-3">
-                        <div class="fw-bold"><?php echo $address['title']; ?></div>
-                        <?php if ($address['default']): ?>
-                            <span class="badge bg-success-subtle text-success">Default</span>
-                        <?php endif; ?>
-                    </div>
-                    <div class="mb-2"><strong><?php echo $address['name']; ?></strong></div>
-                    <p class="text-muted mb-2"><?php echo $address['address']; ?></p>
-                    <div class="text-muted mb-3"><?php echo $address['phone']; ?></div>
-                    <div class="address-card-actions">
-                        <button class="btn btn-sm btn-outline-success" type="button">Edit</button>
-                        <button class="btn btn-sm btn-outline-secondary" type="button">Delete</button>
-                        <button class="btn btn-sm btn-light" type="button">Set as default</button>
-                    </div>
-                </div>
-            </div>
-        <?php endforeach; ?>
-    </div>
-</div>
-
-<div class="modal fade" id="addAddressModal" tabindex="-1" aria-labelledby="addAddressLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title" id="addAddressLabel">Add New Address</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body">
-                <form class="row g-3">
-                    <div class="col-md-6"><label class="form-label">Full name</label><input type="text" class="form-control" placeholder="Enter full name"></div>
-                    <div class="col-md-6"><label class="form-label">Phone</label><input type="tel" class="form-control" placeholder="Phone number"></div>
-                    <div class="col-12"><label class="form-label">House / Flat</label><input type="text" class="form-control" placeholder="House / Flat / Building"></div>
-                    <div class="col-12"><label class="form-label">Street</label><input type="text" class="form-control" placeholder="Street / Road / Nearby landmark"></div>
-                    <div class="col-md-6"><label class="form-label">Area</label><input type="text" class="form-control" placeholder="Area"></div>
-                    <div class="col-md-6"><label class="form-label">City</label><input type="text" class="form-control" placeholder="City"></div>
-                    <div class="col-md-6"><label class="form-label">State</label><input type="text" class="form-control" placeholder="State"></div>
-                    <div class="col-md-6"><label class="form-label">Pincode</label><input type="text" class="form-control" placeholder="Pincode"></div>
-                    <div class="col-md-6"><label class="form-label">Address type</label><select class="form-select"><option>Home</option><option>Work</option><option>Other</option></select></div>
-                    <div class="col-md-6 d-flex align-items-end">
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" id="setDefaultAddress">
-                            <label class="form-check-label" for="setDefaultAddress">Set as default</label>
-                        </div>
-                    </div>
-                </form>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
-                <button type="button" class="btn btn-success">Save Address</button>
-            </div>
-        </div>
-    </div>
-</div>
-
+<div class="container py-4"><div class="page-hero"><div class="breadcrumb">Profile / Saved Addresses</div><div class="d-flex justify-content-between align-items-center flex-wrap gap-3"><div><h1 class="section-title mb-1">Saved addresses</h1><div class="section-subtitle mb-0">Manage delivery locations for your orders</div></div><button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#addressModal">Add New Address</button></div></div><?php foreach ($errors as $error): ?><div class="alert alert-danger"><?php echo htmlspecialchars($error); ?></div><?php endforeach; ?><div class="row g-4"><?php foreach ($addresses as $address): ?><div class="col-lg-4 col-md-6"><div class="address-card"><div class="d-flex justify-content-between mb-3"><strong><?php echo ucfirst($address['address_type']); ?></strong><?php if ($address['is_default']): ?><span class="badge bg-success-subtle text-success">Default</span><?php endif; ?></div><strong><?php echo htmlspecialchars($address['full_name']); ?></strong><p class="text-muted mt-2"><?php echo htmlspecialchars(implode(', ', array_filter([$address['house'],$address['street'],$address['area'],$address['city'],$address['state'],$address['pincode'],$address['landmark']]))); ?></p><div class="text-muted mb-3"><?php echo htmlspecialchars($address['phone']); ?></div><a class="btn btn-sm btn-outline-success" href="?edit=<?php echo (int) $address['id']; ?>">Edit</a> <form class="d-inline" method="post"><?php echo csrfTokenInput(); ?><input type="hidden" name="action" value="delete"><input type="hidden" name="address_id" value="<?php echo (int) $address['id']; ?>"><button class="btn btn-sm btn-outline-danger">Delete</button></form><?php if (!$address['is_default']): ?><form class="d-inline" method="post"><?php echo csrfTokenInput(); ?><input type="hidden" name="action" value="default"><input type="hidden" name="address_id" value="<?php echo (int) $address['id']; ?>"><button class="btn btn-sm btn-light">Set default</button></form><?php endif; ?></div></div><?php endforeach; ?></div></div>
+<div class="modal fade" id="addressModal" tabindex="-1"><div class="modal-dialog modal-lg"><div class="modal-content"><form method="post"><div class="modal-header"><h5><?php echo $edit ? 'Edit Address' : 'Add New Address'; ?></h5></div><div class="modal-body row g-3"><?php echo csrfTokenInput(); ?><input type="hidden" name="action" value="save"><input type="hidden" name="address_id" value="<?php echo (int) ($edit['id'] ?? 0); ?>"><?php foreach (['full_name','phone','house','street','area','city','state','pincode','landmark'] as $field): ?><div class="col-md-6"><label class="form-label"><?php echo ucfirst(str_replace('_',' ',$field)); ?></label><input class="form-control" name="<?php echo $field; ?>" value="<?php echo htmlspecialchars($edit[$field] ?? ''); ?>" <?php echo $field !== 'landmark' ? 'required' : ''; ?>></div><?php endforeach; ?><div class="col-md-6"><select class="form-select" name="address_type"><option value="home">Home</option><option value="work">Work</option><option value="other">Other</option></select></div><div class="col-md-6 form-check mt-4"><input class="form-check-input" type="checkbox" name="is_default" value="1" <?php echo !empty($edit['is_default']) ? 'checked' : ''; ?>><label class="form-check-label">Set as default</label></div></div><div class="modal-footer"><button class="btn btn-success">Save Address</button></div></form></div></div></div>
 <?php require 'includes/footer.php'; ?>
+<?php if ($edit): ?><script>document.addEventListener('DOMContentLoaded', function () { var modal = document.getElementById('addressModal'); if (modal && window.bootstrap) new bootstrap.Modal(modal).show(); });</script><?php endif; ?>

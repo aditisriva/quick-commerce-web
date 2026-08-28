@@ -1,4 +1,16 @@
 <?php
+if (function_exists('startSession')) startSession();
+$customerCartCount = 0;
+$customerUnreadCount = 0;
+if (function_exists('isUserLoggedIn') && isUserLoggedIn() && isset($pdo)) {
+    $customerUserId = (int) getCurrentUserId();
+    $cartCountStmt = $pdo->prepare('SELECT COALESCE(SUM(ci.quantity), 0) FROM cart c JOIN cart_items ci ON ci.cart_id = c.id WHERE c.user_id = ?');
+    $cartCountStmt->execute([$customerUserId]);
+    $customerCartCount = (int) $cartCountStmt->fetchColumn();
+    $notificationCountStmt = $pdo->prepare('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0');
+    $notificationCountStmt->execute([$customerUserId]);
+    $customerUnreadCount = (int) $notificationCountStmt->fetchColumn();
+}
 $currentPage = basename($_SERVER['PHP_SELF'] ?? 'index.php');
 $navItems = [
     ['label' => 'Home', 'link' => 'index.php'],
@@ -15,6 +27,7 @@ $navItems = [
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo isset($pageTitle) ? $pageTitle : 'Quick Commerce'; ?></title>
     <meta name="description" content="Quick Commerce customer panel UI for groceries and essentials delivery.">
+    <?php if (function_exists('generateCSRFToken')): ?><meta name="csrf-token" content="<?php echo htmlspecialchars(generateCSRFToken()); ?>"><?php endif; ?>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <link rel="stylesheet" href="../assets/css/style.css">
@@ -46,9 +59,9 @@ $navItems = [
                     </div>
                 </div>
 
-                <form class="flex-grow-1 search-wrap" role="search">
+                <form class="flex-grow-1 search-wrap" role="search" method="get" action="products.php">
                     <i class="bi bi-search"></i>
-                    <input type="search" class="form-control" placeholder="Search groceries, snacks, essentials..." aria-label="Search products">
+                    <input type="search" class="form-control" name="search" placeholder="Search groceries, snacks, essentials..." aria-label="Search products">
                 </form>
             </div>
 
@@ -76,14 +89,14 @@ $navItems = [
                         <li><a class="dropdown-item" href="addresses.php"><i class="bi bi-geo-alt me-2"></i>Addresses</a></li>
                         <li><a class="dropdown-item" href="help.php"><i class="bi bi-question-circle me-2"></i>Help & Support</a></li>
                         <li><hr class="dropdown-divider"></li>
-                        <li><a class="dropdown-item text-danger" href="index.php"><i class="bi bi-box-arrow-right me-2"></i>Logout</a></li>
+                        <li><a class="dropdown-item text-danger" href="../logout.php"><i class="bi bi-box-arrow-right me-2"></i>Logout</a></li>
                     </ul>
                 </div>
 
                 <a href="cart.php" class="btn btn-success cart-button position-relative">
                     <i class="bi bi-cart3"></i>
                     <span>Cart</span>
-                    <span class="cart-count">3</span>
+                    <span class="cart-count"><?php echo $customerCartCount; ?></span>
                 </a>
 
                 <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mobileNav" aria-controls="mobileNav" aria-expanded="false" aria-label="Toggle navigation">

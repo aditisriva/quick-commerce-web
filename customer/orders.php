@@ -1,92 +1,10 @@
 <?php
 $pageTitle = 'My Orders | QuickCart';
 require '../config/database.php';
-require 'includes/header.php';
+require '../config/customer.php';
+$userId = requireCustomerPage(); $message = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'reorder' && verifyCSRFToken($_POST['csrf_token'] ?? '')) { $orderId = (int) $_POST['order_id']; $stmt = $pdo->prepare('SELECT oi.product_id FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.order_id = ? AND o.user_id = ?'); $stmt->execute([$orderId,$userId]); $cartId = customerCartId($pdo,$userId); foreach ($stmt->fetchAll() as $row) { $p = $pdo->prepare("SELECT id,selling_price,stock FROM products WHERE id=? AND status='active'"); $p->execute([$row['product_id']]); $product=$p->fetch(); if ($product && $product['stock'] > 0) { $existing=$pdo->prepare('SELECT id,quantity FROM cart_items WHERE cart_id=? AND product_id=?'); $existing->execute([$cartId,$product['id']]); $item=$existing->fetch(); if($item) $pdo->prepare('UPDATE cart_items SET quantity=?,price=? WHERE id=?')->execute([min($item['quantity']+1,$product['stock']),$product['selling_price'],$item['id']]); else $pdo->prepare('INSERT INTO cart_items(cart_id,product_id,quantity,price) VALUES(?,?,1,?)')->execute([$cartId,$product['id'],$product['selling_price']]); } } $message='Available products were added to your cart.'; }
+$stmt=$pdo->prepare('SELECT o.*, COUNT(oi.id) item_count FROM orders o LEFT JOIN order_items oi ON oi.order_id=o.id WHERE o.user_id=? GROUP BY o.id ORDER BY o.created_at DESC'); $stmt->execute([$userId]); $orders=$stmt->fetchAll(); require 'includes/header.php';
 ?>
-
-<div class="container py-4">
-    <div class="page-hero">
-        <div class="breadcrumb">Profile / My Orders</div>
-        <h1 class="section-title mb-1">My orders</h1>
-        <div class="section-subtitle mb-0">Track your active, completed and cancelled orders</div>
-    </div>
-
-    <ul class="nav nav-tabs mb-4" role="tablist">
-        <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#activeOrders" type="button">Active</button></li>
-        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#completedOrders" type="button">Completed</button></li>
-        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#cancelledOrders" type="button">Cancelled</button></li>
-    </ul>
-
-    <div class="tab-content">
-        <div class="tab-pane fade show active" id="activeOrders">
-            <?php foreach ($orders as $order): if ($order['type'] !== 'Active') continue; ?>
-                <div class="order-card">
-                    <div class="order-top">
-                        <div>
-                            <div class="fw-bold">Order #<?php echo $order['id']; ?></div>
-                            <div class="text-muted small"><?php echo $order['date']; ?></div>
-                        </div>
-                        <span class="status-pill"><?php echo $order['status']; ?></span>
-                    </div>
-                    <div class="order-products">
-                        <img src="https://images.unsplash.com/photo-1567306226416-28f0efdc88ce?auto=format&fit=crop&w=900&q=80" alt="order item">
-                        <img src="https://images.unsplash.com/photo-1550583724-b2692b85b150?auto=format&fit=crop&w=900&q=80" alt="order item">
-                        <img src="https://images.unsplash.com/photo-1588712936301-1c48d12b2e15?auto=format&fit=crop&w=900&q=80" alt="order item">
-                    </div>
-                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-                        <div class="text-muted small"><?php echo $order['items']; ?> items • Total ₹<?php echo $order['amount']; ?></div>
-                        <div class="d-flex gap-2 flex-wrap">
-                            <a href="order-details.php" class="btn btn-outline-success btn-sm">View Details</a>
-                            <a href="track-order.php" class="btn btn-success btn-sm">Track Order</a>
-                            <button class="btn btn-light btn-sm" type="button">Reorder</button>
-                        </div>
-                    </div>
-                </div>
-            <?php endforeach; ?>
-        </div>
-
-        <div class="tab-pane fade" id="completedOrders">
-            <?php foreach ($orders as $order): if ($order['type'] !== 'Completed') continue; ?>
-                <div class="order-card">
-                    <div class="order-top">
-                        <div>
-                            <div class="fw-bold">Order #<?php echo $order['id']; ?></div>
-                            <div class="text-muted small"><?php echo $order['date']; ?></div>
-                        </div>
-                        <span class="status-pill"><?php echo $order['status']; ?></span>
-                    </div>
-                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-                        <div class="text-muted small"><?php echo $order['items']; ?> items • Total ₹<?php echo $order['amount']; ?></div>
-                        <div class="d-flex gap-2 flex-wrap">
-                            <a href="order-details.php" class="btn btn-outline-success btn-sm">View Details</a>
-                            <button class="btn btn-success btn-sm" type="button">Reorder</button>
-                        </div>
-                    </div>
-                </div>
-            <?php endforeach; ?>
-        </div>
-
-        <div class="tab-pane fade" id="cancelledOrders">
-            <?php foreach ($orders as $order): if ($order['type'] !== 'Cancelled') continue; ?>
-                <div class="order-card">
-                    <div class="order-top">
-                        <div>
-                            <div class="fw-bold">Order #<?php echo $order['id']; ?></div>
-                            <div class="text-muted small"><?php echo $order['date']; ?></div>
-                        </div>
-                        <span class="status-pill"><?php echo $order['status']; ?></span>
-                    </div>
-                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-                        <div class="text-muted small"><?php echo $order['items']; ?> items • Total ₹<?php echo $order['amount']; ?></div>
-                        <div class="d-flex gap-2 flex-wrap">
-                            <a href="order-details.php" class="btn btn-outline-success btn-sm">View Details</a>
-                            <button class="btn btn-success btn-sm" type="button">Reorder</button>
-                        </div>
-                    </div>
-                </div>
-            <?php endforeach; ?>
-        </div>
-    </div>
-</div>
-
+<div class="container py-4"><div class="page-hero"><div class="breadcrumb">Profile / My Orders</div><h1 class="section-title mb-1">My orders</h1><div class="section-subtitle mb-0">Track your active, completed and cancelled orders</div></div><?php if($message): ?><div class="alert alert-success"><?php echo htmlspecialchars($message); ?></div><?php endif; ?><div class="row g-4"><?php foreach($orders as $order): ?><div class="col-12"><div class="order-card"><div class="order-top"><div><div class="fw-bold">Order #<?php echo htmlspecialchars($order['order_number']); ?></div><div class="text-muted small"><?php echo htmlspecialchars($order['created_at']); ?></div></div><span class="status-pill"><?php echo htmlspecialchars(ucwords(str_replace('_',' ',$order['order_status']))); ?></span></div><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><div class="text-muted small"><?php echo (int)$order['item_count']; ?> items • Total ₹<?php echo number_format($order['total'],2); ?> • <?php echo htmlspecialchars(ucfirst($order['payment_status'])); ?></div><div class="d-flex gap-2"><a href="order-details.php?order_id=<?php echo (int)$order['id']; ?>" class="btn btn-outline-success btn-sm">View Details</a><a href="track-order.php?order_id=<?php echo (int)$order['id']; ?>" class="btn btn-success btn-sm">Track Order</a><form method="post"><input type="hidden" name="action" value="reorder"><input type="hidden" name="order_id" value="<?php echo (int)$order['id']; ?>"><?php echo csrfTokenInput(); ?><button class="btn btn-light btn-sm">Reorder</button></form></div></div></div></div><?php endforeach; ?><?php if(!$orders): ?><div class="alert alert-info">You have no orders yet.</div><?php endif; ?></div></div>
 <?php require 'includes/footer.php'; ?>
